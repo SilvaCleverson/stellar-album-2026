@@ -187,6 +187,7 @@ export default function Trade() {
   const [want, setWant] = useState<number | undefined>();
   const [picking, setPicking] = useState<Picking>(null);
   const [created, setCreated] = useState<{ id: string; give: number; want: number }>();
+  const [onlyDoable, setOnlyDoable] = useState(false);
 
   // Pull the latest open offers when the page opens (others may have posted
   // since connect). Subsequent create/accept/cancel refresh automatically.
@@ -233,6 +234,14 @@ export default function Trade() {
   const ready = give != null && want != null && give !== want;
   const giveItems = owned.filter((t) => t !== want);
   const wantItems = TYPES.filter((t) => t !== give);
+
+  // You can accept an offer when you hold the sticker it asks for. The filter
+  // keeps every offer you can act on right now: others' offers you can accept,
+  // plus your own offers — which you can always take back.
+  const canAccept = (o: Offer) => (collection[o.want] ?? 0) > 0;
+  const actionable = (o: Offer) => o.maker === address || canAccept(o);
+  const doableCount = offers.filter(actionable).length;
+  const visibleOffers = onlyDoable ? offers.filter(actionable) : offers;
 
   return (
     <Page>
@@ -305,18 +314,35 @@ export default function Trade() {
           Every swap on the table right now. Accepting is atomic — both stickers move together, or nothing does.
         </p>
 
+        {offers.length > 0 && (
+          <label className="mt-4 inline-flex cursor-pointer select-none items-center gap-2 text-sm font-semibold text-ink">
+            <input
+              type="checkbox"
+              checked={onlyDoable}
+              onChange={(e) => setOnlyDoable(e.target.checked)}
+              className="h-4 w-4 rounded border-edge accent-leaf-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"
+            />
+            Only show trades I can make
+            <span className="font-normal text-ink-soft">({doableCount})</span>
+          </label>
+        )}
+
         {offers.length === 0 ? (
           <p className="mt-5 rounded-xl bg-paper px-4 py-8 text-center text-sm text-ink-soft ring-1 ring-edge">
             No open offers yet. Put one on the table above, or check back later.
           </p>
+        ) : visibleOffers.length === 0 ? (
+          <p className="mt-5 rounded-xl bg-paper px-4 py-8 text-center text-sm text-ink-soft ring-1 ring-edge">
+            No trades you can make right now — you'd need a sticker someone is asking for. Uncheck the filter to see every offer.
+          </p>
         ) : (
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            {offers.map((o) => (
+            {visibleOffers.map((o) => (
               <OfferCard
                 key={o.id}
                 offer={o}
                 mine={o.maker === address}
-                canAccept={(collection[o.want] ?? 0) > 0}
+                canAccept={canAccept(o)}
                 busy={!!busy}
                 onAccept={() => acceptOffer(o.id)}
                 onCancel={() => onCancel(o.id)}
